@@ -1,4 +1,4 @@
 interface:
   display_name: "Com2GPT 复核接续"
   short_description: "核对回传结果与原始目标，直接回答疑问，定位偏差并给出下一步"
-  default_prompt: "请使用 $com2gpt-review 检查本轮结果是否完成原目标，再接续下一步工作。"
+  default_prompt: "请使用 $com2gpt-review 检查本轮结果是否完成原目标，说明问题及下一步；仅在本轮允许且授权有效时修复。"

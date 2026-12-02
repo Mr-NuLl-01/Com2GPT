@@ -18,3 +18,14 @@ jobs:
         run: python tools/check_repo.py
       - name: Check helpers using synthetic inputs
         run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Build skill import ZIPs
+        if: matrix.os == 'ubuntu-latest'
+        run: python tools/build_skill_zips.py --output skill-zips
+      - name: Upload skill import ZIPs
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v7
+        with:
+          name: com2gpt-skill-zips
+          path: skill-zips/*.zip
+          if-no-files-found: error
+          retention-days: 30

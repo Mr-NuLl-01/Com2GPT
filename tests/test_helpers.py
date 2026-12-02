@@ -63,7 +63,11 @@ class HelpersTest(unittest.TestCase):
         preview = init.initialize(self.root, "合成示例")
         self.assertEqual(preview["action"], "preview")
         self.assertFalse(self.root.exists())
-        first = init.initialize(self.root, "合成示例", True)
+        self.assertTrue(preview["requires_create_root"])
+        with self.assertRaises(ValueError):
+            init.initialize(self.root, "合成示例", True)
+        self.assertFalse(self.root.exists())
+        first = init.initialize(self.root, "合成示例", True, create_root=True)
         self.assertEqual(set(first["created"]), set(init.FILES))
         self.assertIn("合成示例", (self.root / "PROJECT.md").read_text(encoding="utf-8"))
         (self.root / "PROJECT.md").write_bytes(b"existing user content\n")
@@ -294,7 +298,7 @@ class HelpersTest(unittest.TestCase):
         environment = os.environ.copy()
         environment["PYTHONIOENCODING"] = "ascii"
         initialized = subprocess.run(
-            [sys.executable, str(INIT_PATH), "--root", str(self.root), "--name", "合成示例", "--apply"],
+            [sys.executable, str(INIT_PATH), "--root", str(self.root), "--name", "合成示例", "--apply", "--create-root"],
             capture_output=True, text=True, encoding="utf-8", check=True, env=environment,
         )
         self.assertEqual(json.loads(initialized.stdout)["action"], "applied")

@@ -29,13 +29,17 @@ def checked_path(value: str | Path) -> Path:
     return path
 
 
-def initialize(root_value: str | Path, name: str, apply: bool = False) -> dict:
+def initialize(root_value: str | Path, name: str, apply: bool = False,
+               create_root: bool = False) -> dict:
     name = name.strip()
     if not name or any(ord(char) < 32 for char in name):
         raise ValueError("项目名称不能为空，也不能含换行或控制字符。")
     root = checked_path(root_value)
-    if root.exists() and not root.is_dir():
+    root_exists = root.exists()
+    if root_exists and not root.is_dir():
         raise ValueError(f"项目根目录不是目录：{root}")
+    if apply and not root_exists and not create_root:
+        raise ValueError(f"项目根目录不存在；若确为新项目，请核实路径后加 --create-root：{root}")
     create, existing = [], []
     templates = Path(__file__).resolve().parents[1] / "assets" / "project"
     contents = {}
@@ -52,17 +56,26 @@ def initialize(root_value: str | Path, name: str, apply: bool = False) -> dict:
             create.append(filename)
     created = []
     if apply:
-        root.mkdir(parents=True, exist_ok=True)
+        if not root_exists:
+            root.mkdir(parents=True, exist_ok=True)
         checked_path(root)
         for filename in create:
             target = checked_path(root / filename)
-            # Exclusive creation also protects a file created after the preview.
-            with target.open("x", encoding="utf-8", newline="\n") as stream:
-                stream.write(contents[filename])
-            created.append(filename)
+            try:
+                # Exclusive creation protects a file created after preview.
+                with target.open("x", encoding="utf-8", newline="\n") as stream:
+                    stream.write(contents[filename])
+                created.append(filename)
+            except OSError as exc:
+                # Preserve any files already created; explicitly report partial
+                # progress instead of attempting unsafe rollback.
+                raise OSError(f"已创建 {created}；{filename} 未确认完成，"
+                              f"请检查现有文件后继续：{exc}") from exc
     return {
         "action": "applied" if apply else "preview",
         "root": str(root),
+        "root_existed": root_exists,
+        "requires_create_root": not root_exists and not create_root,
         "would_create": create,
         "created": created,
         "unchanged": existing,
@@ -76,10 +89,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True, help="已核实的项目根目录")
     parser.add_argument("--name", required=True, help="项目名称")
+    parser.add_argument("--create-root", action="store_true", help="仅在确认新项目根目录时允许创建")
     parser.add_argument("--apply", action="store_true", help="实际创建；默认只预览")
     args = parser.parse_args()
     try:
-        result = initialize(args.root, args.name, args.apply)
+        result = initialize(args.root, args.name, args.apply, args.create_root)
     except (OSError, ValueError) as exc:
         print(f"未完成初始化：{exc}", file=sys.stderr)
         return 2

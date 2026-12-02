@@ -25,6 +25,8 @@
 
 仓库更新不自动安装、同步账户或修改设置；已可见的技能可在支持的界面使用 @ 选择。
 
+如需导入包，从 [Actions](https://github.com/Mr-NuLl-01/Com2GPT/actions) 中选择对应版本的成功运行，下载 `com2gpt-skill-zips` 产物并解开外层 ZIP，得到四个独立技能 ZIP；或在干净源码目录执行 `python tools/build_skill_zips.py --output <新的输出目录>`。具体上传格式和资格以客户端为准，导入包存在不代表已安装。
+
 ### Codex CLI / IDE
 
 先把仓库取到本机：
@@ -64,7 +66,7 @@ $com2gpt-dispatch 将本轮已经确定的方案整理成 Codex 可执行任务�
 python skills/com2gpt-project/scripts/init_project.py --root "<已确认的项目目录>" --name "Example"
 ```
 
-默认只预览。加 `--apply` 才创建缺失的 `AGENTS.md`、`PROJECT.md`、`STATUS.md`。已有文件原样保留；模板需要根据实际信息填写，生成模板不代表项目已完成或已验证。
+默认只预览。加 `--apply` 才创建缺失的 `AGENTS.md`、`PROJECT.md`、`STATUS.md`。已有等价入口时不要机械运行。根目录不存在时默认拒绝实际创建；确认为新项目且路径已核实时加 `--create-root`。中途故障后先核对已创建文件，不进行自动回滚。已有文件原样保留；模板需要根据实际信息填写，生成模板不代表项目已完成或已验证。
 
 ### 打包一轮需要回传的文件
 
