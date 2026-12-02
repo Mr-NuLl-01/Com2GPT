@@ -28,6 +28,7 @@ def load_module(name: str, path: Path):
 
 INIT_PATH = SKILLS / "com2gpt-project" / "scripts" / "init_project.py"
 PACK_PATH = SKILLS / "com2gpt-execute" / "scripts" / "package_return.py"
+VERIFY_PATH = PACK_PATH.with_name("verify_return.py")
 init = load_module("com2gpt_init", INIT_PATH)
 pack = load_module("com2gpt_package", PACK_PATH)
 
@@ -215,11 +216,8 @@ class HelpersTest(unittest.TestCase):
     def test_pack_publish_failure_cleans_its_partial_output(self):
         self.make_inputs()
 
-        def fail_copy(source, target, length):
-            target.write(b"partial")
-            raise OSError("synthetic disk failure")
-
-        with patch.object(pack.shutil, "copyfileobj", side_effect=fail_copy):
+        operation = "rename" if os.name == "nt" else "link"
+        with patch.object(pack.os, operation, side_effect=OSError("synthetic publish failure")):
             with self.assertRaises(OSError):
                 pack.package(self.root, ["runs/demo"], self.output, True)
         self.assertFalse(self.output.exists())
@@ -238,6 +236,59 @@ class HelpersTest(unittest.TestCase):
                 pack.package(self.root, ["runs/demo"], self.output, True)
         self.assertEqual(self.output.read_bytes(), b"another writer")
         self.assertEqual(list(self.output.parent.iterdir()), [self.output])
+
+    def test_portable_names_and_directory_collision(self):
+        for name in ("a\\b.txt", "CON.txt", "x/aux", "x/LPT¹.log", "trailing.", "a:b", "a "):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                pack.portable_parts(name)
+        for names in (["A/a", "a/b"], ["a", "a/b"], ["é/a", "e\u0301/b"]):
+            with self.subTest(names=names), self.assertRaises(ValueError):
+                pack.check_portable_names(names)
+
+    def test_compression_levels_are_effective(self):
+        self.root.mkdir()
+        (self.root / "large.txt").write_bytes(b"repeatable data " * 10000)
+        zero = self.base / "zero.zip"
+        nine = self.base / "nine.zip"
+        pack.package(self.root, ["large.txt"], zero, True, 0)
+        pack.package(self.root, ["large.txt"], nine, True, 9)
+        self.assertGreater(zero.stat().st_size, nine.stat().st_size)
+        with self.assertRaises(ValueError):
+            pack.package(self.root, ["large.txt"], self.output, False, 10)
+
+    def test_receiver_verifies_and_rejects_changed_or_extra_files(self):
+        self.make_inputs()
+        pack.package(self.root, ["runs/demo"], self.output, True)
+        def run(path):
+            return subprocess.run([sys.executable, str(VERIFY_PATH), str(path)],
+                                  capture_output=True, text=True, encoding="utf-8")
+        good = run(self.output)
+        self.assertEqual(good.returncode, 0, good.stderr)
+        self.assertEqual(json.loads(good.stdout)["file_count"], 2)
+        with zipfile.ZipFile(self.output) as source:
+            entries = {name: source.read(name) for name in source.namelist()}
+        for scenario in ("changed", "extra", "missing", "duplicate", "unsafe"):
+            bad = self.base / (scenario + ".zip")
+            content = dict(entries)
+            target = "runs/demo/run.log"
+            if scenario == "changed":
+                content[target] = b"x" * len(content[target])
+            elif scenario == "extra":
+                content["extra.txt"] = b"extra"
+            elif scenario == "missing":
+                del content[target]
+            elif scenario == "unsafe":
+                content["../escape.txt"] = b"unsafe"
+            with zipfile.ZipFile(bad, "w") as archive:
+                for name, payload in content.items():
+                    archive.writestr(name, payload)
+                if scenario == "duplicate":
+                    import warnings
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore", UserWarning)
+                        archive.writestr(target, content[target])
+            with self.subTest(scenario=scenario):
+                self.assertEqual(run(bad).returncode, 2)
 
     def test_cli_works_with_unicode_and_spaces(self):
         environment = os.environ.copy()

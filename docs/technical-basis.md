@@ -12,3 +12,5 @@
 | 窄触发、按需读取、清理过时规则与明确完成范围 | [Rethinking skills and prompts](https://developers.openai.com/blog/rethinking-skills-and-prompts-for-gpt-6-astra) | 不将大段历史约束一律追加为永久规则 |
 
 不同客户端、安装方式与托管环境可能提供不同的技能入口。以实际可用工具、可见目录和成功回执为准。Com2GPT 不改变平台权限、不保证跨对话保存全部历史，也不自动切换模型、监控进程或同步 Git 与 Drive。它提供任务接续所需的明确材料与可复核行为。
+
+[Skills in ChatGPT](https://help.openai.com/en/articles/20001066-skills-in-chatgpt) 描述符合条件的工作空间技能入口和上传；[Build skills](https://learn.chatgpt.com/docs/build-skills) 区分独立技能与通过插件分发的技能。网页端直接导入取决于账户和客户端，仓库 URL 或对话读取不等于安装。

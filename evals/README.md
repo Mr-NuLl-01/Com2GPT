@@ -31,3 +31,7 @@
 GitHub Actions 已在 Linux、Windows、macOS / Python 3.10 上实际通过：每个平台 14 项测试，无跳过项，技能结构和链接检查也通过。见 [通过的运行记录](https://github.com/Mr-NuLl-01/Com2GPT/actions/runs/46830070493)。本地额外验证使用上述 Linux / Python 3.12.16。
 
 首轮远端检查中 Linux 与 macOS 通过；Windows 暴露的是测试预期使用了本机反斜杠，而 ZIP 清单使用跨平台正斜杠。已将测试的相对路径统一为 POSIX 表示，保留原有文件完整性断言；最终远端结果见对应提交的 Actions 记录。
+
+## v0.1.2
+
+上面保留的是旧版历史证据，不视为新版行为验证。新增脚本边界测试由该版本 CI 执行，具体结果以对应提交日志为准；新增行为对照见 [scenarios.md](scenarios.md)，尚未独立执行，不宣称已改善触发率。

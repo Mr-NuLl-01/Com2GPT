@@ -9,7 +9,8 @@ import hashlib
 import json
 import os
 from pathlib import Path, PureWindowsPath
-import shutil
+import re
+import unicodedata
 import stat
 import sys
 import tempfile
@@ -47,6 +48,39 @@ def fingerprint(info: os.stat_result) -> tuple:
             info.st_mtime_ns, info.st_ctime_ns)
 
 
+def portable_key(name: str) -> str:
+    return unicodedata.normalize("NFC", name).casefold()
+
+
+def portable_parts(name: str) -> list[str]:
+    parts = name.split("/")
+    for part in parts:
+        stem = part.split(".", 1)[0].rstrip(" ").upper()
+        if (not part or part in {".", ".."} or part.endswith((" ", "."))
+                or any(ord(c) < 32 or c in '<>:"\\|?*' for c in part)
+                or stem in {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"}
+                or re.fullmatch(r"(?:COM|LPT)[1-9¹²³]", stem)):
+            raise ValueError(f"文件名不适合跨平台回传：{name}")
+    return parts
+
+
+def check_portable_names(names) -> None:
+    seen = {}
+    for name in names:
+        parts = portable_parts(name)
+        for i in range(1, len(parts) + 1):
+            prefix = "/".join(parts[:i])
+            key = portable_key(prefix)
+            if key in seen and seen[key] != prefix:
+                raise ValueError(f"跨平台名称冲突：{seen[key]} 与 {prefix}")
+            seen[key] = prefix
+    keys = {portable_key(name) for name in names}
+    for name in names:
+        parts = name.split("/")
+        if any(portable_key("/".join(parts[:i])) in keys for i in range(1, len(parts))):
+            raise ValueError(f"文件与目录路径冲突：{name}")
+
+
 def check_name(path: Path) -> None:
     for part in path.parts:
         name = part.lower()
@@ -62,6 +96,7 @@ def collect(root: Path, includes: list[str]) -> dict[str, tuple]:
     def visit(path: Path) -> None:
         relative = path.relative_to(root)
         check_name(relative)
+        portable_parts(relative.as_posix())
         checked_path(path)
         info = path.lstat()
         if stat.S_ISDIR(info.st_mode):
@@ -84,11 +119,7 @@ def collect(root: Path, includes: list[str]) -> dict[str, tuple]:
         visit(root / relative)
     if not selected:
         raise ValueError("没有选中普通文件。")
-    folded: dict[str, str] = {}
-    for name in selected:
-        if name.casefold() in folded and folded[name.casefold()] != name:
-            raise ValueError(f"文件名仅大小写不同，跨系统解压可能覆盖：{name}")
-        folded[name.casefold()] = name
+    check_portable_names([*selected, MANIFEST])
     return dict(sorted(selected.items()))
 
 
@@ -109,30 +140,21 @@ def stream_file(path: Path, expected: tuple, target=None) -> str:
 
 
 def publish(temp: Path, output: Path) -> None:
-    # Exclusive creation protects existing files even if they appear mid-run.
-    # The final copy is streamed; any partial file made here is removed on error.
-    owned = None
-    try:
-        checked_path(output)
-        with output.open("xb") as target:
-            owned = os.fstat(target.fileno())
-            with temp.open("rb") as source:
-                shutil.copyfileobj(source, target, CHUNK)
-            target.flush()
-            os.fsync(target.fileno())
-    except BaseException:
-        if owned is not None:
-            try:
-                now = output.lstat()
-                if (now.st_dev, now.st_ino) == (owned.st_dev, owned.st_ino):
-                    output.unlink()
-            except FileNotFoundError:
-                pass
-        raise
+    # Closed archive is already on the same filesystem; never expose a partial
+    # ZIP at its final filename. Neither operation replaces an existing file.
+    checked_path(output)
+    with temp.open("rb+") as source:
+        os.fsync(source.fileno())
+    if os.name == "nt":
+        os.rename(temp, output)
+    else:
+        os.link(temp, output)
 
 
 def package(root_value: str | Path, includes: list[str], output_value: str | Path,
-            apply: bool = False) -> dict:
+            apply: bool = False, compression_level: int = 6) -> dict:
+    if type(compression_level) is not int or not 0 <= compression_level <= 9:
+        raise ValueError("压缩级别必须为 0 至 9 的整数。")
     root, output = checked_path(root_value), checked_path(output_value)
     if not root.is_dir():
         raise ValueError(f"项目根目录不存在或不是目录：{root}")
@@ -147,6 +169,7 @@ def package(root_value: str | Path, includes: list[str], output_value: str | Pat
         "action": "applied" if apply else "preview", "output": str(output),
         "files": list(selected), "file_count": len(selected),
         "size_bytes": sum(info[3] for info in selected.values()),
+        "compression_level": compression_level,
         "scope": "文件传输完整性；不表示程序运行成功或科学结论成立。",
     }
     if not apply:
@@ -158,7 +181,7 @@ def package(root_value: str | Path, includes: list[str], output_value: str | Pat
     temp = Path(temp_name)
     try:
         records = []
-        with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED, allowZip64=True) as archive:
+        with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=compression_level, allowZip64=True) as archive:
             for name, expected in selected.items():
                 with archive.open(name, "w", force_zip64=True) as target:
                     digest = stream_file(root / name, expected, target)
@@ -191,10 +214,12 @@ def main() -> int:
     parser.add_argument("--root", required=True, help="已核实的项目根目录")
     parser.add_argument("--include", nargs="+", required=True, help="显式选择的相对文件或目录")
     parser.add_argument("--output", required=True, help="根目录之外的新 ZIP 路径")
+    parser.add_argument("--compression-level", type=int, choices=range(10), default=6,
+                        help="压缩级别 0 至 9，默认 6")
     parser.add_argument("--apply", action="store_true", help="实际打包；默认只预览")
     args = parser.parse_args()
     try:
-        result = package(args.root, args.include, args.output, args.apply)
+        result = package(args.root, args.include, args.output, args.apply, args.compression_level)
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         print(f"未完成打包：{exc}", file=sys.stderr)
         return 2
