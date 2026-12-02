@@ -94,7 +94,7 @@ class HelpersTest(unittest.TestCase):
 
     def test_pack_preview_and_manifest_round_trip(self):
         self.make_inputs()
-        before = {str(p.relative_to(self.root)): p.read_bytes()
+        before = {p.relative_to(self.root).as_posix(): p.read_bytes()
                   for p in self.root.rglob("*") if p.is_file()}
         includes = ["runs/demo", "params.json", "runs/demo/run.log"]
         preview = pack.package(self.root, includes, self.output)
@@ -113,7 +113,7 @@ class HelpersTest(unittest.TestCase):
                 self.assertEqual(entry["size_bytes"], len(payload))
                 self.assertEqual(entry["sha256"], hashlib.sha256(payload).hexdigest())
                 self.assertEqual(payload, before[entry["path"]])
-        self.assertEqual(before, {str(p.relative_to(self.root)): p.read_bytes()
+        self.assertEqual(before, {p.relative_to(self.root).as_posix(): p.read_bytes()
                                   for p in self.root.rglob("*") if p.is_file()})
 
     def test_pack_rejects_traversal_absolute_and_whole_root_selection(self):
