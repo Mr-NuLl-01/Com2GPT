@@ -1,0 +1,4 @@
+interface:
+  display_name: "Com2GPT 项目整理"
+  short_description: "建立和恢复项目目标、当前状态及文件位置，让接续无需重新讲背景"
+  default_prompt: "请使用 $com2gpt-project 整理当前项目目标、进度和文件位置，并继续已授权的工作。"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Com2GPT 执行交付"
+  short_description: "按明确目标推进实现、运行与交付，减少中断并保留真实执行证据"
+  default_prompt: "请使用 $com2gpt-execute 完成本轮已授权任务，并交付文件、运行方法及结果。"

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Com2GPT 任务交接"
+  short_description: "将讨论整理成可执行任务，写清输入、目的、改动、验证和回传"
+  default_prompt: "请使用 $com2gpt-dispatch 将本轮决定整理成一份可直接交给 Codex 的任务。"
